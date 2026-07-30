@@ -1,0 +1,86 @@
+Vault Lease Concepts
+
+Every dynamic secret Vault issues comes with a lease. A lease is the metadata
+Vault keeps about that secret: when it was issued, how long it stays valid, and
+whether the caller is allowed to extend it. Nothing dynamic in Vault lives
+forever, and the lease is the record that makes expiry an explicit part of the
+system rather than something a client is trusted to remember.
+
+Lease duration and renewal
+
+A lease has a TTL and a max TTL. The TTL is how long the secret is valid right
+now; the max TTL is the ceiling past which no amount of renewal will keep it
+alive. A client that wants to keep using a credential renews the lease before
+the TTL runs out, and each renewal grants a new TTL that is still bounded by the
+max. When the max TTL is reached the secret is revoked no matter how recently it
+was renewed, which puts a hard upper bound on the lifetime of any single
+credential.
+
+Renewal is a request like any other, so it is subject to policy. A token that
+can read a database credential does not automatically get to renew that
+credential's lease indefinitely; the mount's tuning decides the ceiling and the
+operator decides the mount's tuning.
+
+Revocation
+
+Revocation is the other half of the lease. When a lease expires, or when an
+operator revokes it early, Vault calls back into the secrets engine that issued
+the secret and undoes it: the database user is dropped, the cloud credential is
+deleted, the certificate is added to the revocation list. This is why leases
+matter operationally. Revoking a lease is not bookkeeping, it is the action that
+actually removes the caller's access to the downstream system.
+
+Leases form a tree. Revoking a parent lease revokes everything issued under it,
+which is how revoking a token cleans up every secret that token created. In an
+incident this is the lever you reach for: revoke the token at the root of the
+compromised path and the credentials beneath it are torn down without hunting
+each one down individually.
+
+Prefix-based revocation lets an operator revoke everything issued under a mount
+path at once. It is a blunt instrument, and it will break applications that hold
+live credentials from that path, but that is usually the point during an
+incident.
+
+Expiration manager
+
+The component that tracks all of this is the expiration manager. It persists
+every lease to storage, keeps a timer for each one, and fires revocation when a
+timer runs out. Because leases are persisted, a Vault node that restarts or a
+cluster that fails over does not lose track of what it owes: the expiration
+manager reloads leases from storage and reestablishes the timers.
+
+The expiration manager is also a capacity concern. A large number of short-TTL
+leases means a large number of timers and a steady stream of revocation work
+against downstream systems. Operators who see lease counts growing without bound
+usually have an application that requests a new credential on every call instead
+of caching the one it already holds until the TTL is nearly up.
+
+Walkthrough of a revocation
+
+The following runs long on purpose, as a single unbroken block, because that is
+what a scraped docs page often looks like once the markup is stripped out.
+Suppose an application authenticates with the Kubernetes auth method and gets a
+token with a one hour TTL, then uses that token to read a credential from the
+database secrets engine, which issues a lease with a fifteen minute TTL and a
+twenty four hour max TTL. The application caches the credential and renews it
+every ten minutes, and each renewal pushes the TTL back to fifteen minutes but
+never past the twenty four hour ceiling. At hour twenty four the credential is
+revoked whether or not the application is still renewing, so the application has
+to be able to request a fresh one and reconnect. Now suppose the pod is
+compromised at hour three. The operator revokes the auth token, which is the
+parent of the database lease, and the expiration manager walks down the tree and
+revokes the child lease as well, which calls back into the database secrets
+engine and drops the database user the application was using. The compromised
+pod keeps its cached credential string, but that string no longer authenticates
+against the database, because the account behind it is gone. That is the whole
+point of tying credentials to leases and leases to a tree: the response to an
+incident is one revocation at the right node, not an audit of every downstream
+system to find out what the attacker might still be holding.
+
+Practical guidance
+
+Set TTLs to the shortest duration the application can tolerate, and set max TTLs
+to something that reflects how long a credential should ever live. Have
+applications renew rather than re-request. Monitor lease counts as a health
+signal. When something goes wrong, revoke at the highest point in the lease tree
+that contains the blast radius, and let the tree do the cleanup for you.
