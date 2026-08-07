@@ -2,8 +2,9 @@ import os
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import WebBaseLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from dotenv import load_dotenv
+
+from chunking import split_documents
 
 load_dotenv()
 if not os.environ.get("GOOGLE_API_KEY"):
@@ -55,8 +56,7 @@ def ingest_docs():
     raw_documents = loader.load()
     
     # Break text into chunks
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
-    chunks = text_splitter.split_documents(raw_documents)
+    chunks = split_documents(raw_documents)
     print(f"Split into {len(chunks)} text chunks.")
 
     # Embeddings

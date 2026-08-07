@@ -14,8 +14,6 @@ agent; that one is call-transcript intelligence.
 
 ## Next up
 
-- [ ] Tests for `ingest.py` chunking (sizes, overlap, metadata) on a fixture
-      doc — no network, no API key.
 - [ ] CI: lint + tests on push.
 
 ## Later
@@ -27,6 +25,18 @@ agent; that one is call-transcript intelligence.
 
 ## Done
 
+- [x] Chunking tests. The splitter config and the split call moved out of
+      `ingest.py` into `src/chunking.py` — same pattern as `citations.py`, so
+      the logic can be tested without network or an API key — and each chunk
+      now also carries a `chunk_index` (its position in its own source page).
+      `tests/test_ingest.py` runs it over `tests/fixtures/sample_doc.txt` and
+      pins chunk size, overlap, source/title metadata surviving the split, and
+      per-source index numbering. Worth knowing what the overlap test found:
+      overlap only materializes where a chunk boundary falls *inside* a
+      paragraph. When the boundary lands on a blank line the splitter carries
+      nothing over, so a page of short paragraphs gets chunks with no overlap
+      at all. The fixture contains both shapes and the test asserts the
+      per-boundary property rather than a global one. (2026-07-30)
 - [x] Eval harness: `eval/golden_set.json` holds 15 Vault/Terraform questions,
       each with the doc page(s) that should answer it. `eval/run_eval.py` scores
       two things per question — retrieval hit-rate (did top-k retrieval surface
