@@ -14,17 +14,24 @@ agent; that one is call-transcript intelligence.
 
 ## Next up
 
-- [ ] CI: lint + tests on push.
+- [ ] Retrieval quality pass measured by the eval set: try a reranking step
+      or hybrid (keyword + vector) search, keep it only if the numbers improve.
 
 ## Later
 
-- [ ] Retrieval quality pass measured by the eval set: try a reranking step
-      or hybrid (keyword + vector) search, keep it only if the numbers improve.
 - [ ] Multi-turn memory so follow-up questions keep context.
 - [ ] Make the doc source list configurable instead of hardcoded pages.
 
 ## Done
 
+- [x] CI: `.github/workflows/ci.yml` runs ruff and the test suite on every push
+      and PR. It installs the pinned `requirements.txt` in full, so the workflow
+      also catches the pinned set failing to resolve from a clean clone; the 21
+      tests need no API key and make no network calls. Getting the lint green
+      needed three small fixes first — two unused imports (`sys` in
+      `account_planner.py`, `argparse` in `search.py`) and an unused
+      `vector_store` binding in `ingest.py`, where `Chroma.from_documents`
+      persists the DB and the return value was never read. (2026-08-09)
 - [x] Chunking tests. The splitter config and the split call moved out of
       `ingest.py` into `src/chunking.py` — same pattern as `citations.py`, so
       the logic can be tested without network or an API key — and each chunk
