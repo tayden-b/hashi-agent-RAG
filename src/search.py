@@ -1,5 +1,4 @@
 import os
-import argparse
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_chroma import Chroma
 from dotenv import load_dotenv
